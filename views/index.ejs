@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Дошка оголошень</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <header class="header">
+    <div class="container">
+      <h1 class="logo"><a href="/">📋 Дошка оголошень</a></h1>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="toolbar">
+      <form class="search-form" action="/" method="GET">
+        <input
+          type="text"
+          name="search"
+          placeholder="Шукати оголошення..."
+          value="<%= search %>"
+        >
+        <select name="sort" onchange="this.form.submit()">
+          <option value="newest" <%= sort === 'newest' ? 'selected' : '' %>>Новіші спочатку</option>
+          <option value="oldest" <%= sort === 'oldest' ? 'selected' : '' %>>Старіші спочатку</option>
+        </select>
+        <button type="submit" class="btn btn-primary">Знайти</button>
+      </form>
+      <a href="/announcements" class="btn btn-success">Додати оголошення</a>
+    </section>
+
+    <% if (announcements.length === 0) { %>
+      <p class="empty-message">Оголошень не знайдено</p>
+    <% } else { %>
+      <div class="cards">
+        <% announcements.forEach(function(ann) { %>
+          <% const cat = CATEGORY_LABELS[ann.category] || { emoji: '📌', label: ann.category }; %>
+          <article class="card">
+            <div class="card-header">
+              <span class="badge badge-<%= ann.category %>"><%= cat.emoji %> <%= cat.label %></span>
+              <span class="card-date"><%= formatDate(ann.createdAt) %></span>
+            </div>
+            <h2 class="card-title"><%= ann.title %></h2>
+            <p class="card-description"><%= truncate(ann.description) %></p>
+            <div class="card-footer">
+              <span class="card-price"><%= ann.price %> грн</span>
+              <a href="/announcements/<%= ann.id %>" class="card-link">Детальніше →</a>
+            </div>
+          </article>
+        <% }) %>
+      </div>
+
+      <% if (totalPages > 1) { %>
+        <nav class="pagination">
+          <% if (currentPage > 1) { %>
+            <a href="<%= buildPaginationUrl(currentPage - 1, search, sort) %>" class="btn btn-outline">Попередня</a>
+          <% } else { %>
+            <span class="btn btn-outline disabled">Попередня</span>
+          <% } %>
+
+          <div class="page-numbers">
+            <% for (let i = 1; i <= totalPages; i++) { %>
+              <% if (i === currentPage) { %>
+                <span class="page-number active"><%= i %></span>
+              <% } else { %>
+                <a href="<%= buildPaginationUrl(i, search, sort) %>" class="page-number"><%= i %></a>
+              <% } %>
+            <% } %>
+          </div>
+
+          <% if (currentPage < totalPages) { %>
+            <a href="<%= buildPaginationUrl(currentPage + 1, search, sort) %>" class="btn btn-outline">Наступна</a>
+          <% } else { %>
+            <span class="btn btn-outline disabled">Наступна</span>
+          <% } %>
+        </nav>
+      <% } %>
+    <% } %>
+  </main>
+
+  <footer class="footer">
+    <div class="container">
+      <p>© 2025 Дошка оголошень</p>
+    </div>
+  </footer>
+</body>
+</html>

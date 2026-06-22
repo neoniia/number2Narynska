@@ -1,0 +1,188 @@
+import express from 'express';
+import { PrismaClient } from './generated/prisma/index.js';
+
+const app = express();
+const prisma = new PrismaClient();
+const PORT = 3000;
+const PER_PAGE = 10;
+
+const VALID_CATEGORIES = ['sale', 'service', 'job', 'other'];
+
+const CATEGORY_LABELS = {
+  sale: { emoji: '📦', label: 'Продаж' },
+  service: { emoji: '🔧', label: 'Послуги' },
+  job: { emoji: '💼', label: 'Робота' },
+  other: { emoji: '📌', label: 'Інше' },
+};
+
+const MONTHS_UA = [
+  'січня', 'лютого', 'березня', 'квітня', 'травня', 'червня',
+  'липня', 'серпня', 'вересня', 'жовтня', 'листопада', 'грудня',
+];
+
+function formatDate(date) {
+  const d = new Date(date);
+  return `${d.getDate()} ${MONTHS_UA[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+function truncate(text, maxLength = 100) {
+  if (text.length <= maxLength) {
+    return text;
+  }
+  return text.substring(0, maxLength) + '...';
+}
+
+function buildPaginationUrl(page, search, sort) {
+  const params = new URLSearchParams();
+  if (search) params.set('search', search);
+  if (sort && sort !== 'newest') params.set('sort', sort);
+  if (page > 1) params.set('page', String(page));
+  const query = params.toString();
+  return query ? `/?${query}` : '/';
+}
+
+app.locals.formatDate = formatDate;
+app.locals.truncate = truncate;
+app.locals.CATEGORY_LABELS = CATEGORY_LABELS;
+app.locals.buildPaginationUrl = buildPaginationUrl;
+
+app.use(express.urlencoded({ extended: true }));
+app.use(express.static('public'));
+app.set('view engine', 'ejs');
+
+app.get('/', async (req, res, next) => {
+  try {
+    const { search = '', sort = 'newest', page = '1' } = req.query;
+    const pageNum = Math.max(1, Number(page) || 1);
+    const skip = (pageNum - 1) * PER_PAGE;
+
+    let orderBy = { createdAt: 'desc' };
+    if (sort === 'oldest') {
+      orderBy = { createdAt: 'asc' };
+    }
+
+    const where = {};
+
+    if (search && search.trim()) {
+      where.title = {
+        contains: search.trim(),
+      };
+    }
+
+    const total = await prisma.announcement.count({ where });
+    const announcements = await prisma.announcement.findMany({
+      where,
+      orderBy,
+      skip,
+      take: PER_PAGE,
+    });
+
+    const totalPages = Math.ceil(total / PER_PAGE) || 1;
+
+    res.render('index', {
+      announcements,
+      search: search || '',
+      sort: sort === 'oldest' ? 'oldest' : 'newest',
+      currentPage: pageNum,
+      totalPages,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/announcements', (req, res) => {
+  res.render('new', { errors: {}, data: null });
+});
+
+app.post('/announcements', async (req, res, next) => {
+  try {
+    const { title, description, price, category, contactInfo } = req.body;
+    const errors = {};
+
+    if (!title || title.trim().length < 5) {
+      errors.title = 'Назва має бути не менше 5 символів';
+    } else if (title.trim().length > 100) {
+      errors.title = 'Назва має бути не більше 100 символів';
+    }
+
+    if (!description || description.trim().length < 10) {
+      errors.description = 'Опис має бути не менше 10 символів';
+    }
+
+    if (!VALID_CATEGORIES.includes(category)) {
+      errors.category = 'Оберіть категорію';
+    }
+
+    if (!price || isNaN(price) || Number(price) <= 0) {
+      errors.price = 'Ціна має бути додатним числом';
+    }
+
+    if (!contactInfo || contactInfo.trim().length < 5) {
+      errors.contactInfo = 'Контактна інформація має бути не менше 5 символів';
+    }
+
+    if (Object.keys(errors).length > 0) {
+      return res.render('new', { errors, data: req.body });
+    }
+
+    const announcement = await prisma.announcement.create({
+      data: {
+        title: title.trim(),
+        description: description.trim(),
+        price: Number(price),
+        category,
+        contactInfo: contactInfo.trim(),
+      },
+    });
+
+    res.redirect(`/announcements/${announcement.id}`);
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.get('/announcements/:id', async (req, res, next) => {
+  try {
+    const id = Number(req.params.id);
+
+    const announcement = await prisma.announcement.findUnique({
+      where: { id },
+    });
+
+    if (!announcement) {
+      return res.status(404).render('404', {
+        message: 'Оголошення не знайдено',
+      });
+    }
+
+    res.render('announcement', { announcement });
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.delete('/announcements/:id', async (req, res, next) => {
+  try {
+    await prisma.announcement.delete({
+      where: { id: Number(req.params.id) },
+    });
+
+    res.status(204).end();
+  } catch (err) {
+    next(err);
+  }
+});
+
+app.use((req, res) => {
+  res.status(404).render('404', { message: 'Сторінку не знайдено' });
+});
+
+app.use((err, req, res, next) => {
+  console.error(err);
+  res.status(500).render('error');
+});
+
+app.listen(PORT, () => {
+  console.log(`Server running: http://localhost:${PORT}`);
+});
